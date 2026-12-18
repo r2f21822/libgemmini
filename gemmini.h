@@ -27,7 +27,7 @@ static const uint64_t addr_len = ADDR_LEN; // Number of bits used to address the
 struct gemmini_state_t
 {
   enum Dataflow {OS, WS};
-  enum Activation {NONE, RELU, LAYERNORM, IGELU, SOFTMAX};
+  enum Activation {NONE, RELU, LAYERNORM, IGELU, SOFTMAX,ISIGMOID};
   enum NormCmd {RESET, SUM, MEAN, VARIANCE, INV_STDDEV, MAX, SUM_EXP, INV_SUM_EXP};
   void reset();
 

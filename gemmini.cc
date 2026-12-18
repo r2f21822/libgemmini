@@ -507,7 +507,11 @@ void gemmini_t::config(reg_t rs1, reg_t rs2) {
 
       auto act_msb = (rs1 >> 16) & 0x1;
       gemmini_state.acc_act = static_cast<gemmini_state_t::Activation>((act_msb << 2) | static_cast<int>(gemmini_state.acc_act));
-      assert(static_cast<int>(gemmini_state.acc_act) <= 4);
+      assert(static_cast<int>(gemmini_state.acc_act) <= 5);
+      //modificação nesse numero de atvações de 4 para 5
+      dprintf("GEMMINI: config_norm - acc_act = %d, qb = %d, qc = %d\n",
+        static_cast<int>(gemmini_state.acc_act), gemmini_state.igelu_qb, gemmini_state.igelu_qc);
+        //O dprintf só imprime quando o Spike roda com --log-commits (veja a seção de testes). Serve para confirmar que o código 5 e as constantes chegaram certos 
 
       if ((rs1 >> 18) & 1) { // q const type = 1
         gemmini_state.qln2_inv = (rs1 >> 32) & 0xFFFFFFFF;
@@ -1703,13 +1707,24 @@ elem_t gemmini_t::apply_activation_acc(elem_t value) {
   return apply_activation(value, gemmini_state.acc_act);
 }
 
+
+//A função tem o mesmo formato de apply_igelu de propósito: no hardware, o modo 5 vai ser o mesmo circuito com a multiplicação final desligada
 acc_t apply_igelu(acc_t q, acc_t qb, acc_t qc) {
   const acc_t q_sign = q < 0 ? -1 : 1;
   const acc_t q_clipped = abs(q) > (-qb) ? (-qb) : abs(q);
   const acc_t q_poly = (q_clipped + qb)*(q_clipped + qb) + qc;
   const acc_t q_erf = q_sign * q_poly;
 
-  return q * (q_erf + qc);
+  return q*(q_erf + qc);
+}
+
+acc_t apply_isigmoid(acc_t q, acc_t qb, acc_t qc) {
+  const acc_t q_sign = q < 0 ? -1 : 1;
+  const acc_t q_clipped = abs(q) > (-qb) ? (-qb) : abs(q);
+  const acc_t q_poly = (q_clipped + qb)*(q_clipped + qb) + qc;
+  const acc_t q_erf = q_sign * q_poly;
+
+  return q_erf + qc;
 }
 
 acc_t apply_iexp(acc_t q, acc_t qb, acc_t qc, acc_t qln2, acc_t qln2_inv) {
@@ -1730,6 +1745,8 @@ acc_t apply_iexp(acc_t q, acc_t qb, acc_t qc, acc_t qln2, acc_t qln2_inv) {
 acc_t gemmini_t::apply_pre_activation_acc(acc_t value) {
   if (gemmini_state.acc_act == gemmini_state_t::IGELU) {
     return apply_igelu(value, gemmini_state.igelu_qb, gemmini_state.igelu_qc);
+  }else if(gemmini_state.acc_act == gemmini_state_t::ISIGMOID){
+    return apply_isigmoid(value, gemmini_state.igelu_qb, gemmini_state.igelu_qc);
   } else if (gemmini_state.acc_act == gemmini_state_t::LAYERNORM) {
     const auto stat_id = gemmini_state.norm_stat_id;
     const auto norm_mean = gemmini_state.norm_mean[stat_id];
